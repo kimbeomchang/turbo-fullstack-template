@@ -41,6 +41,24 @@ Optional overrides go in app-local `.env` files. See `apps/api/.env.example` and
 
 Treat all `VITE_*` values as public build inputs. Keep credentials on the API side and out of the repository and image.
 
+## Optional Sentry observability
+
+Set up two Sentry projects, one for React and one for NestJS. Use the React project's public DSN in `apps/web/.env` and the NestJS project's DSN in `apps/api/.env` or the API process environment. The two DSNs are independent. An absent or empty DSN leaves that SDK uninitialized, including in the standard local and CI workflows.
+
+| Web build variable               | API runtime variable        | Default / use                                                          |
+| -------------------------------- | --------------------------- | ---------------------------------------------------------------------- |
+| `VITE_SENTRY_DSN`                | `SENTRY_DSN`                | Unset. Use the respective project's DSN.                               |
+| `VITE_SENTRY_ENVIRONMENT`        | `SENTRY_ENVIRONMENT`        | Vite mode for web, `NODE_ENV` or `development` for API.                |
+| `VITE_SENTRY_RELEASE`            | `SENTRY_RELEASE`            | Optional. Set a deploy identifier, such as the Git commit SHA.         |
+| `VITE_SENTRY_TRACES_SAMPLE_RATE` | `SENTRY_TRACES_SAMPLE_RATE` | `0.1`. Use a value from 0 to 1. Use 0 to disable local trace sampling. |
+| `VITE_SENTRY_ENABLE_LOGS`        | `SENTRY_ENABLE_LOGS`        | `false`. Set to `true` to send the scoped application logs.            |
+
+Restart Vite or rebuild the SPA after changing a `VITE_` value. In Docker, pass public web values using `docker build --build-arg VITE_SENTRY_DSN=…` and configure the API when starting the container using `docker run --env-file path/to/api.env …`. The API resolves runtime variables before the app loads and gives them precedence over its app-local `.env`. Keep authentication tokens, including `SENTRY_AUTH_TOKEN`, out of Vite variables and the image.
+
+The browser sends trace headers only to same-origin `/api` requests. The Vite proxy forwards them in development, and Nest continues the trace when both apps are enabled. When propagating between Sentry projects, configure them in the same organization. The API's generated request ID appears in its 5xx response, local diagnostic log, Sentry event and scoped error log, and in the request span when sampled. Browser warnings contain the operation and failure kind. Expected API 4xx and cancelled browser requests produce no error events. Request bodies, query values, headers, cookies and console breadcrumbs are excluded from Sentry collection.
+
+For readable production stacks, optionally upload private source maps using the Sentry tools for [Vite](https://docs.sentry.io/platforms/javascript/guides/react/sourcemaps/uploading/vite/) and [NestJS](https://docs.sentry.io/platforms/javascript/guides/nestjs/sourcemaps/uploading/). Use the same release identifiers at upload and runtime, supply the upload token through your CI secret store, and remove maps from the deployed SPA after upload. Source map generation and uploads are optional. The Chromium tests use fake DSNs and a loopback envelope collector.
+
 ## API contract
 
 `GET /api/health` takes optional `check=basic` or `check=extended`. The basic check returns HTTP 200 and `{ "success": true, "error": null, "data": { "status": "ok" } }`. The extended check illustrates a documented HTTP 422 with `HEALTH.UNSUPPORTED_CHECK`. Health responses use `Cache-Control: no-store`.
@@ -89,5 +107,3 @@ Under **Settings → General → Pull Requests**, enable **Allow squash merging*
 - Container smoke
 
 For release verification after the template implementation lands on `main`, use **Use this template** with **Include all branches** off in an owner-approved test repository. Confirm its default branch is `main`. Clone it into a path containing spaces, run the frozen install, `pnpm api:check`, `pnpm check`, Chromium, Storybook and the container smoke steps. Verify a PR against its `main` starts all four jobs before selecting them in the ruleset.
-
-Sentry can be added independently to the web and API if needed. Use a public browser DSN via the validated `VITE_` configuration and keep API credentials in server-side runtime configuration.

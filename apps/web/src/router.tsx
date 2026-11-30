@@ -9,6 +9,7 @@ import {
 import { env } from './env';
 import { healthOptions } from './health';
 import { HealthPanel } from './health-panel';
+import { reportUnexpectedError } from './observability';
 
 const root = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: () => (
@@ -39,6 +40,8 @@ export function makeRouter(queryClient: QueryClient) {
   return createRouter({
     routeTree: root.addChildren([home, health]),
     context: { queryClient },
+    defaultErrorComponent: () => <p role="alert">Something went wrong loading this page.</p>,
+    defaultOnCatch: (error) => reportUnexpectedError(error, 'route'),
   });
 }
 

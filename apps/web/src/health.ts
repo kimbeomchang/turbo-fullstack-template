@@ -27,6 +27,7 @@ import {
   GetHealth422,
   GetHealth500,
 } from './generated/schemas';
+import { reportUnexpectedError } from './observability';
 
 type JsonResponse = { status: number; data: unknown };
 type ErrorSchemas<Response extends JsonResponse> = {
@@ -131,9 +132,22 @@ export function fetchHealthAssertion(
   );
 }
 
-function requireHealthSuccess(response: getHealthResponse) {
-  if (response.status !== 200) throw new HealthHttpError(response);
-  return response;
+async function requireHealthSuccess<Response extends getHealthResponse | assertHealthResponse>(
+  request: Promise<Response>,
+  operation: 'health.check' | 'health.assert',
+): Promise<Extract<Response, { status: 200 }>> {
+  try {
+    const response = await request;
+    if (response.status !== 200) throw new HealthHttpError(response);
+    return response as Extract<Response, { status: 200 }>;
+  } catch (error) {
+    if (error instanceof HealthTransportError) {
+      reportUnexpectedError(error, operation, error.kind);
+    } else if (error instanceof HealthHttpError && error.response.status >= 500) {
+      reportUnexpectedError(error, operation, 'server');
+    }
+    throw error;
+  }
 }
 
 export function healthOptions(params?: GetHealthParams) {
@@ -141,7 +155,8 @@ export function healthOptions(params?: GetHealthParams) {
     queryKey: ['validated-health', ...getGetHealthQueryKey(params)],
     staleTime: 0,
     retry: false,
-    queryFn: async ({ signal }) => requireHealthSuccess(await fetchHealth(params, signal)),
+    queryFn: async ({ signal }) =>
+      requireHealthSuccess(fetchHealth(params, signal), 'health.check'),
     select: (response) => response.data.data,
   });
 }
@@ -162,10 +177,7 @@ export function healthAssertionOptions(callbacks?: AssertionCallbacks) {
     ...callbacks,
     mutationKey: getAssertHealthMutationKey(),
     retry: false,
-    mutationFn: async (variables) => {
-      const response = await fetchHealthAssertion(variables);
-      if (response.status !== 200) throw new HealthHttpError(response);
-      return response;
-    },
+    mutationFn: (variables) =>
+      requireHealthSuccess(fetchHealthAssertion(variables), 'health.assert'),
   });
 }

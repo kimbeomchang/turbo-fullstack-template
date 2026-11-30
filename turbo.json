@@ -4,7 +4,8 @@
   "tasks": {
     "dev": {
       "persistent": true,
-      "cache": false
+      "cache": false,
+      "passThroughEnv": ["HOST", "PORT", "WEB_DIST", "SENTRY_*", "VITE_*", "API_PROXY_TARGET"]
     },
     "build": {
       "dependsOn": ["^build"],

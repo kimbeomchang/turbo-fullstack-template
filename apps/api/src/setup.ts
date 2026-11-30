@@ -7,6 +7,7 @@ import type { NextFunction, Request, Response } from 'express';
 import express from 'express';
 import type { ErrorCode } from './contract';
 import { ApiFailure, failureResponse } from './contract';
+import { reportRequestFailure } from './instrument';
 
 const apiPath = /^\/api(?:\/|$)/i;
 
@@ -22,6 +23,11 @@ class ApiExceptionFilter implements ExceptionFilter {
     const request = host.switchToHttp().getRequest<Request>();
     if (!apiPath.test(request.path)) {
       const status = error instanceof HttpException ? error.getStatus() : 500;
+      if (status >= 500) {
+        const requestId = randomUUID();
+        this.logger.error(`Request ${requestId} failed`, error);
+        reportRequestFailure(error, requestId, status);
+      }
       response
         .status(status)
         .type('text')
@@ -45,10 +51,15 @@ class ApiExceptionFilter implements ExceptionFilter {
         { path: 'body', message: 'Invalid JSON body' },
       ]);
     } else {
-      this.logger.error(`Request ${requestId} failed`, error);
       failure = new ApiFailure('COMMON.INTERNAL', undefined);
     }
     const { status, body } = failureResponse(failure, requestId);
+    if (status >= 500) {
+      this.logger.error(`Request ${requestId} failed`, error);
+      if (!(error instanceof HttpException) || error.getStatus() >= 500) {
+        reportRequestFailure(error, requestId, status);
+      }
+    }
     response
       .set('Cache-Control', 'no-store')
       .set('X-Request-Id', requestId)

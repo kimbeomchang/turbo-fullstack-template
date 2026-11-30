@@ -1,3 +1,4 @@
+import './instrument';
 import 'reflect-metadata';
 import { resolve } from 'node:path';
 import { ConfigService } from '@nestjs/config';

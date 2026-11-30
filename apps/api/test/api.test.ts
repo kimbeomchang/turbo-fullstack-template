@@ -251,3 +251,13 @@ it('rejects invalid configuration', () => {
   expect(() => validateEnvironment({ PORT: 'not-a-port' })).toThrow();
   expect(() => validateEnvironment({ HOST: '' })).toThrow();
 });
+
+it('validates optional Sentry runtime settings', () => {
+  expect(validateEnvironment({ SENTRY_DSN: '' })).not.toHaveProperty('SENTRY_DSN', '');
+  expect(validateEnvironment({ SENTRY_ENABLE_LOGS: 'false' })).toHaveProperty(
+    'SENTRY_ENABLE_LOGS',
+    false,
+  );
+  expect(() => validateEnvironment({ SENTRY_TRACES_SAMPLE_RATE: '1.1' })).toThrow();
+  expect(() => validateEnvironment({ SENTRY_DSN: 'https://example.com' })).toThrow();
+});
