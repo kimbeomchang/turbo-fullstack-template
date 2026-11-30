@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import type { ResponseObject } from '@nestjs/swagger';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { z } from 'zod';
 import type { ErrorCode } from './contract';
@@ -22,18 +23,27 @@ function response(description: string, schema: z.ZodType) {
 function healthResponses(...extraCodes: ErrorCode[]) {
   const codes: ErrorCode[] = [
     'COMMON.VALIDATION',
+    'COMMON.PAYLOAD_TOO_LARGE',
     'HEALTH.UNSUPPORTED_CHECK',
     'COMMON.INTERNAL',
     ...extraCodes,
   ];
-  const responses: Record<number, ReturnType<typeof response>> = {
+  const responses: Record<number, ReturnType<typeof response> & Pick<ResponseObject, 'headers'>> = {
     200: response('Service is healthy', healthResponse),
   };
   for (const code of codes) {
     const { status, message } = errorRegistry[code];
     if (responses[status])
       throw new Error(`Duplicate health response status ${status} for ${code}`);
-    responses[status] = response(message, failureSchema(code));
+    responses[status] = {
+      ...response(message, failureSchema(code)),
+      headers: {
+        'X-Request-Id': {
+          description: 'Server-generated ID also included in the error body',
+          schema: { type: 'string' },
+        },
+      },
+    };
   }
   return responses;
 }

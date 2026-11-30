@@ -14,6 +14,11 @@ const issue = z.object({ path: z.string(), message: z.string() });
 export const errorRegistry = {
   'COMMON.VALIDATION': { status: 400, message: 'Invalid request', details: z.array(issue) },
   'COMMON.NOT_FOUND': { status: 404, message: 'API route not found', details: z.undefined() },
+  'COMMON.PAYLOAD_TOO_LARGE': {
+    status: 413,
+    message: 'Request body is too large',
+    details: z.undefined(),
+  },
   'COMMON.INTERNAL': { status: 500, message: 'Unexpected server error', details: z.undefined() },
   'HEALTH.UNSUPPORTED_CHECK': {
     status: 422,

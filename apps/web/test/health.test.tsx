@@ -6,6 +6,7 @@ import { expect, it, vi } from 'vitest';
 import { publicEnvironment } from '../src/env';
 import { getGetHealthQueryOptions } from '../src/generated/health';
 import {
+  getAssertHealthMockHandler413,
   getGetHealthMockHandler400,
   getGetHealthMockHandler422,
 } from '../src/generated/health.msw';
@@ -132,6 +133,22 @@ it('validates a separate request while a generated prefetch is still in flight',
     release();
     await prefetch;
   }
+});
+
+it('accepts the documented 413 envelope for health assertions', async () => {
+  const payload = {
+    success: false,
+    data: null,
+    error: {
+      code: 'COMMON.PAYLOAD_TOO_LARGE',
+      message: 'Request body is too large',
+      requestId: 'mock-413',
+    },
+  } as const;
+  server.use(getAssertHealthMockHandler413(payload));
+  await expect(
+    fetchHealthAssertion({ check: 'basic', data: { data: { expectedStatus: 'ok' } } }),
+  ).resolves.toMatchObject({ status: 413, data: payload });
 });
 
 it.each([

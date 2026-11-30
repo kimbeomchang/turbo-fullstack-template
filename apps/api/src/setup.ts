@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { ArgumentsHost, ExceptionFilter, INestApplication } from '@nestjs/common';
-import { Catch, HttpException, Logger } from '@nestjs/common';
+import { Catch, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import express from 'express';
 import type { ErrorCode } from './contract';
@@ -30,6 +30,8 @@ class ApiExceptionFilter implements ExceptionFilter {
     let failure: ApiFailure<ErrorCode>;
     if (error instanceof ApiFailure) {
       failure = error;
+    } else if (isPayloadTooLarge(error)) {
+      failure = new ApiFailure('COMMON.PAYLOAD_TOO_LARGE', undefined);
     } else if (error instanceof HttpException && error.getStatus() === 404) {
       failure = new ApiFailure('COMMON.NOT_FOUND', undefined);
     } else if (error instanceof HttpException && error.getStatus() === 400) {
@@ -41,8 +43,26 @@ class ApiExceptionFilter implements ExceptionFilter {
       failure = new ApiFailure('COMMON.INTERNAL', undefined);
     }
     const { status, body } = failureResponse(failure, requestId);
-    response.set('Cache-Control', 'no-store').status(status).json(body);
+    response
+      .set('Cache-Control', 'no-store')
+      .set('X-Request-Id', requestId)
+      .status(status)
+      .json(body);
   }
+}
+
+function isPayloadTooLarge(error: unknown): boolean {
+  if (error instanceof HttpException) {
+    return error.getStatus() === HttpStatus.PAYLOAD_TOO_LARGE;
+  }
+  // Nest passes the Express body-parser size error through as-is.
+  return (
+    error instanceof Error &&
+    'status' in error &&
+    error.status === HttpStatus.PAYLOAD_TOO_LARGE &&
+    'type' in error &&
+    error.type === 'entity.too.large'
+  );
 }
 
 export function configure(

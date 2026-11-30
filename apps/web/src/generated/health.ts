@@ -40,11 +40,13 @@ import type {
   AssertHealth200Output,
   AssertHealth400,
   AssertHealth409,
+  AssertHealth413,
   AssertHealth422,
   AssertHealth500,
   AssertHealthBody,
   GetHealth200Output,
   GetHealth400,
+  GetHealth413,
   GetHealth422,
   GetHealth500,
   GetHealthParams
@@ -65,7 +67,7 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export type getHealthResponse = ResponseOf<{ 200: GetHealth200Output; 400: GetHealth400; 422: GetHealth422; 500: GetHealth500 }>;
+export type getHealthResponse = ResponseOf<{ 200: GetHealth200Output; 400: GetHealth400; 413: GetHealth413; 422: GetHealth422; 500: GetHealth500 }>;
 
 export const getGetHealthUrl = (params?: GetHealthParams,) => {
 
@@ -97,7 +99,7 @@ export const getGetHealthQueryKey = (params?: GetHealthParams,) => {
     }
 
 
-export const getGetHealthQueryOptions = <TData = Awaited<ReturnType<typeof getHealth>>, TError = GetHealth400 | GetHealth422 | GetHealth500>(params?: GetHealthParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData>>, fetch?: RequestInit}
+export const getGetHealthQueryOptions = <TData = Awaited<ReturnType<typeof getHealth>>, TError = GetHealth400 | GetHealth413 | GetHealth422 | GetHealth500>(params?: GetHealthParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData>>, fetch?: RequestInit}
 ) => {
 
 const {query: queryOptions, fetch: fetchOptions} = options ?? {};
@@ -116,11 +118,11 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 }
 
 export type GetHealthQueryResult = NonNullable<Awaited<ReturnType<typeof getHealth>>>
-export type GetHealthQueryError = GetHealth400 | GetHealth422 | GetHealth500
+export type GetHealthQueryError = GetHealth400 | GetHealth413 | GetHealth422 | GetHealth500
 
 
 /** @summary Read service health */
-export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = GetHealth400 | GetHealth422 | GetHealth500>(
+export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = GetHealth400 | GetHealth413 | GetHealth422 | GetHealth500>(
  params: undefined |  GetHealthParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof getHealth>>,
@@ -131,7 +133,7 @@ export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TErr
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary Read service health */
-export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = GetHealth400 | GetHealth422 | GetHealth500>(
+export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = GetHealth400 | GetHealth413 | GetHealth422 | GetHealth500>(
  params?: GetHealthParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof getHealth>>,
@@ -142,12 +144,12 @@ export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TErr
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary Read service health */
-export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = GetHealth400 | GetHealth422 | GetHealth500>(
+export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = GetHealth400 | GetHealth413 | GetHealth422 | GetHealth500>(
  params?: GetHealthParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /** @summary Read service health */
-export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = GetHealth400 | GetHealth422 | GetHealth500>(
+export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TError = GetHealth400 | GetHealth413 | GetHealth422 | GetHealth500>(
  params?: GetHealthParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getHealth>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
@@ -165,7 +167,7 @@ export function useGetHealth<TData = Awaited<ReturnType<typeof getHealth>>, TErr
 
 
 
-export type assertHealthResponse = ResponseOf<{ 200: AssertHealth200Output; 400: AssertHealth400; 409: AssertHealth409; 422: AssertHealth422; 500: AssertHealth500 }>;
+export type assertHealthResponse = ResponseOf<{ 200: AssertHealth200Output; 400: AssertHealth400; 409: AssertHealth409; 413: AssertHealth413; 422: AssertHealth422; 500: AssertHealth500 }>;
 
 export const getAssertHealthUrl = (check: 'basic' | 'extended',) => {
 
@@ -195,7 +197,7 @@ export const assertHealth = (check: 'basic' | 'extended',
 
 export const getAssertHealthMutationKey = () => ['assertHealth'] as const;
 
-export const getAssertHealthMutationOptions = <TError = AssertHealth400 | AssertHealth409 | AssertHealth422 | AssertHealth500,
+export const getAssertHealthMutationOptions = <TError = AssertHealth400 | AssertHealth409 | AssertHealth413 | AssertHealth422 | AssertHealth500,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof assertHealth>>, TError,AssertHealthMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof assertHealth>>, TError,AssertHealthMutationVariables, TContext> => {
 
@@ -224,11 +226,11 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type AssertHealthMutationResult = NonNullable<Awaited<ReturnType<typeof assertHealth>>>
     export type AssertHealthMutationBody = AssertHealthBody
-    export type AssertHealthMutationError = AssertHealth400 | AssertHealth409 | AssertHealth422 | AssertHealth500
+    export type AssertHealthMutationError = AssertHealth400 | AssertHealth409 | AssertHealth413 | AssertHealth422 | AssertHealth500
     export type AssertHealthMutationVariables = {check: 'basic' | 'extended';data: AssertHealthBody}
 
     /** @summary Assert an expected health status */
-export const useAssertHealth = <TError = AssertHealth400 | AssertHealth409 | AssertHealth422 | AssertHealth500,
+export const useAssertHealth = <TError = AssertHealth400 | AssertHealth409 | AssertHealth413 | AssertHealth422 | AssertHealth500,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof assertHealth>>, TError,AssertHealthMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof assertHealth>>,
