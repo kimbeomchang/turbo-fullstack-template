@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
@@ -71,6 +71,29 @@ describe('HTTP contract', () => {
       .send('{')
       .expect(400);
     expect(malformed.body.error.code).toBe('COMMON.VALIDATION');
+    expect(malformed.headers['cache-control']).toBe('no-store');
+  });
+
+  it('returns HTTP 413 for a JSON body over the parser limit', async () => {
+    const body = '{"data":{"expectedStatus":"ok"}}'.padEnd(100 * 1024 + 1);
+    const result = await request(app.getHttpServer())
+      .post('/api/health/basic')
+      .type('json')
+      .set('X-Request-Id', 'client-supplied')
+      .send(body)
+      .expect(413);
+    expect(result.headers['x-request-id']).toEqual(result.body.error.requestId);
+    expect(result.headers['x-request-id']).not.toBe('client-supplied');
+    expect(result.headers['cache-control']).toBe('no-store');
+    expect(result.body).toEqual({
+      success: false,
+      data: null,
+      error: {
+        code: 'COMMON.PAYLOAD_TOO_LARGE',
+        message: 'Request body is too large',
+        requestId: expect.any(String),
+      },
+    });
   });
 
   it('returns a documented conflict when the assertion fails', async () => {
@@ -102,17 +125,32 @@ describe('HTTP contract', () => {
   });
 
   it('hides unexpected exception messages in the HTTP 500 response', async () => {
-    app.useLogger(false);
-    const result = await request(app.getHttpServer()).get('/api/test').expect(500);
-    expect(result.body).toEqual({
-      success: false,
-      data: null,
-      error: {
-        code: 'COMMON.INTERNAL',
-        message: 'Unexpected server error',
-        requestId: expect.any(String),
-      },
-    });
+    const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    try {
+      const result = await request(app.getHttpServer())
+        .get('/api/test')
+        .set('X-Request-Id', 'client-supplied')
+        .expect(500);
+      const requestId = result.headers['x-request-id'];
+      expect(result.headers['cache-control']).toBe('no-store');
+      expect(requestId).toEqual(result.body.error.requestId);
+      expect(requestId).not.toBe('client-supplied');
+      expect(logged).toHaveBeenCalledWith(
+        `Request ${requestId} failed`,
+        expect.objectContaining({ message: 'private diagnostic information' }),
+      );
+      expect(result.body).toEqual({
+        success: false,
+        data: null,
+        error: {
+          code: 'COMMON.INTERNAL',
+          message: 'Unexpected server error',
+          requestId: expect.any(String),
+        },
+      });
+    } finally {
+      logged.mockRestore();
+    }
   });
 });
 

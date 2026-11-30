@@ -17,9 +17,11 @@ import type { GetHealthParams } from './generated/schemas';
 import {
   AssertHealth400,
   AssertHealth409,
+  AssertHealth413,
   AssertHealth422,
   AssertHealth500,
   GetHealth400,
+  GetHealth413,
   GetHealth422,
   GetHealth500,
 } from './generated/schemas';
@@ -34,6 +36,7 @@ type FailedHealthResponse = Exclude<getHealthResponse | assertHealthResponse, { 
 
 const healthErrors = {
   400: GetHealth400,
+  413: GetHealth413,
   422: GetHealth422,
   500: GetHealth500,
 } satisfies ErrorSchemas<getHealthResponse>;
@@ -41,6 +44,7 @@ const healthErrors = {
 const assertionErrors = {
   400: AssertHealth400,
   409: AssertHealth409,
+  413: AssertHealth413,
   422: AssertHealth422,
   500: AssertHealth500,
 } satisfies ErrorSchemas<assertHealthResponse>;
