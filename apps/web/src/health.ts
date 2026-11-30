@@ -9,7 +9,7 @@ import type {
 import {
   assertHealth,
   getAssertHealthMutationKey,
-  getGetHealthQueryOptions,
+  getGetHealthQueryKey,
   getHealth,
 } from './generated/health';
 import type { CallOptions } from './generated/runtime';
@@ -130,12 +130,11 @@ function requireHealthSuccess(response: getHealthResponse) {
 
 export function healthOptions(params?: GetHealthParams) {
   return queryOptions({
-    queryKey: getGetHealthQueryOptions(params).queryKey,
+    queryKey: ['validated-health', ...getGetHealthQueryKey(params)],
     staleTime: 0,
     retry: false,
-    queryFn: async ({ signal }): Promise<getHealthResponse> =>
-      requireHealthSuccess(await fetchHealth(params, signal)),
-    select: (response) => requireHealthSuccess(response).data.data,
+    queryFn: async ({ signal }) => requireHealthSuccess(await fetchHealth(params, signal)),
+    select: (response) => response.data.data,
   });
 }
 

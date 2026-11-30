@@ -70,14 +70,68 @@ it('validates the JSON contracts for actual HTTP statuses', async () => {
   await expect(fetchHealth()).resolves.toMatchObject({ status: 500, data: { success: false } });
 });
 
-it('preserves the generated response shape under the generated query key', async () => {
+it('keeps the generated success envelope in the validated query cache', async () => {
   const client = new QueryClient();
-  await client.fetchQuery(healthOptions());
-  expect(client.getQueryData(getGetHealthQueryOptions().queryKey)).toMatchObject({
+  const validated = healthOptions();
+  await client.fetchQuery(validated);
+  expect(client.getQueryData(validated.queryKey)).toMatchObject({
     status: 200,
     data: { success: true, error: null, data: { status: 'ok' } },
   });
+  expect(client.getQueryData(getGetHealthQueryOptions().queryKey)).toBeUndefined();
   client.clear();
+});
+
+it('renders a validated error after a generated prefetch caches a malformed 422', async () => {
+  server.use(http.get('*/api/health', () => HttpResponse.json({}, { status: 422 })));
+  const client = new QueryClient();
+  const raw = getGetHealthQueryOptions();
+  await client.prefetchQuery(raw);
+  expect(client.getQueryData(raw.queryKey)).toMatchObject({ status: 422, data: {} });
+
+  render(
+    <QueryClientProvider client={client}>
+      <HealthPanel />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'The API returned an invalid response.',
+  );
+});
+
+it('validates a separate request while a generated prefetch is still in flight', async () => {
+  let release = () => {};
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let requests = 0;
+  server.use(
+    http.get('*/api/health', async () => {
+      if (++requests === 1) {
+        await blocked;
+      }
+      return HttpResponse.json({}, { status: 422 });
+    }),
+  );
+  const client = new QueryClient();
+  const raw = getGetHealthQueryOptions();
+  const prefetch = client.prefetchQuery(raw);
+  try {
+    await vi.waitFor(() => expect(requests).toBe(1));
+    render(
+      <QueryClientProvider client={client}>
+        <HealthPanel />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The API returned an invalid response.',
+    );
+    expect(client.getQueryState(raw.queryKey)?.fetchStatus).toBe('fetching');
+    expect(requests).toBe(2);
+  } finally {
+    release();
+    await prefetch;
+  }
 });
 
 it.each([

@@ -48,7 +48,9 @@ JSON API failures carry `success: false`, `data: null`, and an error with a stab
 
 Edit the API routes, Zod schemas and error registry, then run `pnpm api:generate` and commit the generated OpenAPI JSON, client, schemas and MSW handlers. The generator builds its Nest application in process without binding a port. Scalar serves the same checked-in spec at `/api/openapi.json`. The documented error statuses come from the registry that sets runtime HTTP statuses.
 
-In the web app, use `useQuery(healthOptions())` and `useMutation(healthAssertionOptions({ onError }))` from the health adapter. The adapter uses Orval's generated Fetch runtime and query keys, validates errors against their exact status schemas, and distinguishes transport errors from HTTP failures. Mutation callbacks receive successful HTTP 200 results in `onSuccess` and validated HTTP failures or transport errors in `onError`. Use the `HealthTransportError` class to narrow transport failures and the HTTP error's `response.status` or `response.data.error.code` to narrow documented error details.
+In the web app, use `useQuery(healthOptions())` and `useMutation(healthAssertionOptions({ onError }))` from the health adapter. The adapter uses Orval's generated Fetch runtime, validates errors against their exact status schemas, and distinguishes transport errors from HTTP failures. Mutation callbacks receive successful HTTP 200 results in `onSuccess` and validated HTTP failures or transport errors in `onError`. Use the `HealthTransportError` class to narrow transport failures and the HTTP error's `response.status` or `response.data.error.code` to narrow documented error details.
+
+Use `healthOptions()` when rendering, prefetching, or invalidating validated health reads. Its cache stores the full validated HTTP 200 envelope, and `select` exposes the health payload. The dedicated key isolates cached responses and in-flight requests from the raw generated GET options.
 
 | Command                     | What it checks or produces                     |
 | --------------------------- | ---------------------------------------------- |
