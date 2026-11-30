@@ -6,10 +6,10 @@ The private `web` and `api` apps share one pnpm workspace. Vite proxies relative
 
 On GitHub, choose **Use this template → Create a new repository**, leave **Include all branches** off, then clone the new repository. For contributing to the template itself, clone this repository.
 
-Install the exact Node version in `.node-version` and the pnpm version in `package.json`. From the repository root, run:
+Install the exact Node version in `.node-version`. From the repository root, install the pnpm version pinned in `package.json`, verify the toolchain, then start development:
 
 ```sh
-npm install --global pnpm@12.23.0
+npm install --global "$(node -p 'require("./package.json").packageManager')"
 node scripts/doctor.mjs
 pnpm install --frozen-lockfile
 pnpm dev
