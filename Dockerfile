@@ -8,6 +8,11 @@ COPY apps/web/package.json apps/web/
 RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY . .
 ARG VITE_APP_NAME
+ARG VITE_SENTRY_DSN
+ARG VITE_SENTRY_ENVIRONMENT
+ARG VITE_SENTRY_RELEASE
+ARG VITE_SENTRY_TRACES_SAMPLE_RATE
+ARG VITE_SENTRY_ENABLE_LOGS
 RUN pnpm build
 
 FROM node:24.22.3-bookworm-slim AS production-dependencies

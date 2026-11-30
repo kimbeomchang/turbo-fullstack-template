@@ -10,7 +10,7 @@ import { errorRegistry, failureSchema, healthResponse } from '../src/contract';
 import { createOpenApi } from '../src/openapi';
 import { apiApplicationOptions, configure } from '../src/setup';
 
-@Controller('api/test')
+@Controller(['api/test', 'test'])
 class FaultController {
   @Post()
   fail() {
@@ -213,6 +213,18 @@ describe('HTTP contract', () => {
     }
   });
 
+  it('logs non-API 500s without raw exception details', async () => {
+    const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    try {
+      await request(app.getHttpServer()).post('/test').expect(500, 'Server error');
+      expect(logged.mock.calls).toEqual([
+        [expect.stringMatching(/^Request [a-f0-9-]{36} failed \(HTTP 500\)$/)],
+      ]);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
   it('returns a private and correlated 500 for an application error shaped like a parser error', async () => {
     const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
     try {
@@ -228,10 +240,7 @@ describe('HTTP contract', () => {
       expect(result.headers['cache-control']).toBe('no-store');
       expect(requestId).toEqual(result.body.error.requestId);
       expect(requestId).not.toBe('client-supplied');
-      expect(logged).toHaveBeenCalledWith(
-        `Request ${requestId} failed`,
-        expect.objectContaining({ message: 'private diagnostic information' }),
-      );
+      expect(logged).toHaveBeenCalledWith(`Request ${requestId} failed (HTTP 500)`);
       expect(result.body).toEqual({
         success: false,
         data: null,
@@ -250,4 +259,14 @@ describe('HTTP contract', () => {
 it('rejects invalid configuration', () => {
   expect(() => validateEnvironment({ PORT: 'not-a-port' })).toThrow();
   expect(() => validateEnvironment({ HOST: '' })).toThrow();
+});
+
+it('validates optional Sentry runtime settings', () => {
+  expect(validateEnvironment({ SENTRY_DSN: '' })).not.toHaveProperty('SENTRY_DSN', '');
+  expect(validateEnvironment({ SENTRY_ENABLE_LOGS: 'false' })).toHaveProperty(
+    'SENTRY_ENABLE_LOGS',
+    false,
+  );
+  expect(() => validateEnvironment({ SENTRY_TRACES_SAMPLE_RATE: '1.1' })).toThrow();
+  expect(() => validateEnvironment({ SENTRY_DSN: 'https://example.com' })).toThrow();
 });

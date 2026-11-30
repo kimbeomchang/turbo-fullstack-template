@@ -10,7 +10,13 @@ export default defineConfig({
   webServer: {
     command: 'pnpm build && pnpm --filter api start',
     url: `${baseURL}/api/health`,
-    env: { HOST: '127.0.0.1', PORT: '3100', NODE_ENV: 'production' },
+    env: {
+      HOST: '127.0.0.1',
+      PORT: '3100',
+      NODE_ENV: 'production',
+      SENTRY_DSN: '',
+      VITE_SENTRY_DSN: '',
+    },
     reuseExistingServer: false,
     timeout: 90000,
   },

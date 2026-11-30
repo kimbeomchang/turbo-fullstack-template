@@ -273,3 +273,12 @@ it('distinguishes malformed JSON, network failure, timeout and cancel', async ()
 it('rejects invalid public configuration', () => {
   expect(() => publicEnvironment({ VITE_APP_NAME: '' })).toThrow('Invalid environment variables');
 });
+
+it('validates optional public Sentry build settings', () => {
+  expect(publicEnvironment({ VITE_SENTRY_DSN: '' }).VITE_SENTRY_DSN).toBeUndefined();
+  expect(publicEnvironment({ VITE_SENTRY_ENABLE_LOGS: 'false' }).VITE_SENTRY_ENABLE_LOGS).toBe(
+    false,
+  );
+  expect(() => publicEnvironment({ VITE_SENTRY_TRACES_SAMPLE_RATE: '1.1' })).toThrow();
+  expect(() => publicEnvironment({ VITE_SENTRY_DSN: 'https://example.com' })).toThrow();
+});
