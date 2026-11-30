@@ -1,0 +1,12 @@
+pre-commit:
+  jobs:
+    - name: biome
+      run: git diff --cached --check && pnpm exec biome check --staged --no-errors-on-unmatched
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: pnpm exec commitlint --edit "{1}"
+pre-push:
+  jobs:
+    - name: check
+      run: pnpm check
