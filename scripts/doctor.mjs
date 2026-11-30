@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { parse } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const expectedNode = readFileSync(new URL('../.node-version', import.meta.url), 'utf8').trim();
 const { packageManager } = JSON.parse(
@@ -25,8 +26,8 @@ checkVersion(
 );
 
 const pnpm = spawnSync('pnpm', ['--version'], {
-  // Outside the repository, pnpm and its shims cannot read this project's pin before reporting.
-  cwd: tmpdir(),
+  // The filesystem root keeps the probe outside the project even when TMPDIR points into it.
+  cwd: parse(fileURLToPath(import.meta.url)).root,
   encoding: 'utf8',
   shell: process.platform === 'win32',
   timeout: 5000,
