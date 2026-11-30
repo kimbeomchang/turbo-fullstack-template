@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { constants as zlib } from 'node:zlib';
 import type { ArgumentsHost, ExceptionFilter, INestApplication } from '@nestjs/common';
 import { Catch, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
@@ -10,6 +9,9 @@ import type { ErrorCode } from './contract';
 import { ApiFailure, failureResponse } from './contract';
 
 const apiPath = /^\/api(?:\/|$)/i;
+
+// configure registers the parsers explicitly so it can handle their errors at the source.
+export const apiApplicationOptions = { bodyParser: false };
 
 @Catch()
 class ApiExceptionFilter implements ExceptionFilter {
@@ -31,23 +33,13 @@ class ApiExceptionFilter implements ExceptionFilter {
     let failure: ApiFailure<ErrorCode>;
     if (error instanceof ApiFailure) {
       failure = error;
-    } else if (isPayloadTooLarge(error)) {
-      failure = new ApiFailure('COMMON.PAYLOAD_TOO_LARGE', undefined);
     } else if (
-      isBodyParserError(
-        error,
-        HttpStatus.UNSUPPORTED_MEDIA_TYPE,
-        'charset.unsupported',
-        'encoding.unsupported',
-      )
+      error instanceof HttpException &&
+      error.getStatus() === HttpStatus.PAYLOAD_TOO_LARGE
     ) {
-      failure = new ApiFailure('COMMON.UNSUPPORTED_MEDIA_TYPE', undefined);
+      failure = new ApiFailure('COMMON.PAYLOAD_TOO_LARGE', undefined);
     } else if (error instanceof HttpException && error.getStatus() === 404) {
       failure = new ApiFailure('COMMON.NOT_FOUND', undefined);
-    } else if (isInvalidCompressedBody(error)) {
-      failure = new ApiFailure('COMMON.VALIDATION', [
-        { path: 'body', message: 'Invalid compressed body' },
-      ]);
     } else if (error instanceof HttpException && error.getStatus() === 400) {
       failure = new ApiFailure('COMMON.VALIDATION', [
         { path: 'body', message: 'Invalid JSON body' },
@@ -65,40 +57,32 @@ class ApiExceptionFilter implements ExceptionFilter {
   }
 }
 
-function isPayloadTooLarge(error: unknown): boolean {
-  if (error instanceof HttpException) {
-    return error.getStatus() === HttpStatus.PAYLOAD_TOO_LARGE;
-  }
-  return isBodyParserError(error, HttpStatus.PAYLOAD_TOO_LARGE, 'entity.too.large');
-}
-
-// Nest passes these Express body-parser errors through as-is.
-function isBodyParserError(error: unknown, status: HttpStatus, ...types: string[]): boolean {
-  return (
-    error instanceof Error &&
-    'status' in error &&
-    error.status === status &&
-    'type' in error &&
-    typeof error.type === 'string' &&
-    types.includes(error.type)
-  );
-}
-
-// Express wraps malformed gzip and deflate data as 400 and preserves the zlib error fields.
-function isInvalidCompressedBody(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    'status' in error &&
-    error.status === HttpStatus.BAD_REQUEST &&
-    'statusCode' in error &&
-    error.statusCode === HttpStatus.BAD_REQUEST &&
-    'expose' in error &&
-    error.expose === true &&
-    'code' in error &&
-    'errno' in error &&
-    ((error.code === 'Z_DATA_ERROR' && error.errno === zlib.Z_DATA_ERROR) ||
-      (error.code === 'Z_BUF_ERROR' && error.errno === zlib.Z_BUF_ERROR))
-  );
+function handleApiParserErrors(parser: express.RequestHandler): express.RequestHandler {
+  return (request, response, next) => {
+    parser(request, response, (error: unknown) => {
+      if (!apiPath.test(request.path) || !(error instanceof Error) || !('status' in error)) {
+        return next(error);
+      }
+      switch (error.status) {
+        case HttpStatus.BAD_REQUEST: {
+          const encoding = request.header('Content-Encoding')?.toLowerCase();
+          const message =
+            error instanceof SyntaxError
+              ? 'Invalid JSON body'
+              : encoding && encoding !== 'identity'
+                ? 'Invalid compressed body'
+                : 'Invalid request body';
+          return next(new ApiFailure('COMMON.VALIDATION', [{ path: 'body', message }]));
+        }
+        case HttpStatus.PAYLOAD_TOO_LARGE:
+          return next(new ApiFailure('COMMON.PAYLOAD_TOO_LARGE', undefined));
+        case HttpStatus.UNSUPPORTED_MEDIA_TYPE:
+          return next(new ApiFailure('COMMON.UNSUPPORTED_MEDIA_TYPE', undefined));
+        default:
+          return next(error);
+      }
+    });
+  };
 }
 
 export function configure(
@@ -123,4 +107,7 @@ export function configure(
     if (!request.accepts('html')) return next();
     return response.set('Cache-Control', 'no-cache').sendFile(index);
   });
+
+  server.use(handleApiParserErrors(express.json()));
+  server.use(handleApiParserErrors(express.urlencoded({ extended: true })));
 }
