@@ -66,15 +66,19 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: docker build -t template-smoke .
-      - run: |
+      - name: Verify container endpoints and user
+        shell: bash
+        run: |
           docker run -d --name template-smoke -p 127.0.0.1:3000:3000 template-smoke
-          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/api/health | jq -e '.success and .data.status == "ok"'
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 --max-time 3 --output health.json http://127.0.0.1:3000/api/health
+          jq -e '.success and .data.status == "ok"' health.json
           curl -fsS http://127.0.0.1:3000/ | grep -F '<div id="root"'
           curl -fsS http://127.0.0.1:3000/health | grep -F '<div id="root"'
           curl -fsS http://127.0.0.1:3000/api/docs | grep -F '/api/openapi.json'
           curl -fsS http://127.0.0.1:3000/api/openapi.json | jq -e '.paths["/api/health"].get.operationId == "getHealth"'
           test "$(curl -sS -o missing.json -w '%{http_code}' -H 'Accept: text/html' http://127.0.0.1:3000/api/missing)" = 404
           jq -e '.error.code == "COMMON.NOT_FOUND"' missing.json
-          test "$(docker exec template-smoke id -u)" != 0
+          user_id=$(docker exec template-smoke id -u)
+          test "$user_id" -gt 0
       - run: docker logs template-smoke
         if: failure()
