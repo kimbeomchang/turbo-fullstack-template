@@ -51,6 +51,7 @@ describe('HTTP contract', () => {
     const server = app.getHttpServer();
     await request(server)
       .post('/api/health/basic')
+      .set('Content-Type', 'application/json; charset=utf-8')
       .send({ data: { expectedStatus: 'ok' } })
       .expect(200, { success: true, error: null, data: { status: 'ok' } });
     const badPath = await request(server)
@@ -91,6 +92,29 @@ describe('HTTP contract', () => {
       error: {
         code: 'COMMON.PAYLOAD_TOO_LARGE',
         message: 'Request body is too large',
+        requestId: expect.any(String),
+      },
+    });
+  });
+
+  it.each([
+    ['Content-Type', 'application/json; charset=iso-8859-1'],
+    ['Content-Encoding', 'unsupported'],
+  ])('returns HTTP 415 when the body parser rejects %s', async (header, value) => {
+    const result = await request(app.getHttpServer())
+      .post('/api/health/basic')
+      .type('json')
+      .set(header, value)
+      .send({ data: { expectedStatus: 'ok' } })
+      .expect(415);
+    expect(result.headers['cache-control']).toBe('no-store');
+    expect(result.headers['x-request-id']).toEqual(result.body.error.requestId);
+    expect(result.body).toEqual({
+      success: false,
+      data: null,
+      error: {
+        code: 'COMMON.UNSUPPORTED_MEDIA_TYPE',
+        message: 'Unsupported request body encoding',
         requestId: expect.any(String),
       },
     });

@@ -7,6 +7,7 @@ import { publicEnvironment } from '../src/env';
 import { getGetHealthQueryOptions } from '../src/generated/health';
 import {
   getAssertHealthMockHandler413,
+  getAssertHealthMockHandler415,
   getGetHealthMockHandler400,
   getGetHealthMockHandler422,
 } from '../src/generated/health.msw';
@@ -149,6 +150,22 @@ it('accepts the documented 413 envelope for health assertions', async () => {
   await expect(
     fetchHealthAssertion({ check: 'basic', data: { data: { expectedStatus: 'ok' } } }),
   ).resolves.toMatchObject({ status: 413, data: payload });
+});
+
+it('accepts the documented 415 envelope for health assertions', async () => {
+  const payload = {
+    success: false,
+    data: null,
+    error: {
+      code: 'COMMON.UNSUPPORTED_MEDIA_TYPE',
+      message: 'Unsupported request body encoding',
+      requestId: 'mock-415',
+    },
+  } as const;
+  server.use(getAssertHealthMockHandler415(payload));
+  await expect(
+    fetchHealthAssertion({ check: 'basic', data: { data: { expectedStatus: 'ok' } } }),
+  ).resolves.toMatchObject({ status: 415, data: payload });
 });
 
 it.each([

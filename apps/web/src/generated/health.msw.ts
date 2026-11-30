@@ -22,12 +22,14 @@ import type {
   AssertHealth400,
   AssertHealth409,
   AssertHealth413,
+  AssertHealth415,
   AssertHealth422,
   AssertHealth500,
   AssertHealthBody,
   GetHealth200,
   GetHealth400,
   GetHealth413,
+  GetHealth415,
   GetHealth422,
   GetHealth500
 } from './schemas';
@@ -43,6 +45,9 @@ export const getGetHealthResponseMock400 = (overrideResponse: Partial<Extract<Ge
 
 
 export const getGetHealthResponseMock413 = (overrideResponse: Partial<Extract<GetHealth413, object>> = {}): GetHealth413 => ({success: faker.helpers.arrayElement([false] as const), error: {code: faker.helpers.arrayElement(['COMMON.PAYLOAD_TOO_LARGE'] as const), message: faker.string.alpha({length: {min: 10, max: 20}}), requestId: faker.string.alpha({length: {min: 10, max: 20}})}, data: null, ...overrideResponse})
+
+
+export const getGetHealthResponseMock415 = (overrideResponse: Partial<Extract<GetHealth415, object>> = {}): GetHealth415 => ({success: faker.helpers.arrayElement([false] as const), error: {code: faker.helpers.arrayElement(['COMMON.UNSUPPORTED_MEDIA_TYPE'] as const), message: faker.string.alpha({length: {min: 10, max: 20}}), requestId: faker.string.alpha({length: {min: 10, max: 20}})}, data: null, ...overrideResponse})
 
 
 export const getGetHealthResponseMock422 = (overrideResponse: Partial<Extract<GetHealth422, object>> = {}): GetHealth422 => ({success: faker.helpers.arrayElement([false] as const), error: {code: faker.helpers.arrayElement(['HEALTH.UNSUPPORTED_CHECK'] as const), message: faker.string.alpha({length: {min: 10, max: 20}}), requestId: faker.string.alpha({length: {min: 10, max: 20}}), details: {check: faker.string.alpha({length: {min: 10, max: 20}})}}, data: null, ...overrideResponse})
@@ -63,6 +68,9 @@ export const getAssertHealthResponseMock409 = (overrideResponse: Partial<Extract
 
 
 export const getAssertHealthResponseMock413 = (overrideResponse: Partial<Extract<AssertHealth413, object>> = {}): AssertHealth413 => ({success: faker.helpers.arrayElement([false] as const), error: {code: faker.helpers.arrayElement(['COMMON.PAYLOAD_TOO_LARGE'] as const), message: faker.string.alpha({length: {min: 10, max: 20}}), requestId: faker.string.alpha({length: {min: 10, max: 20}})}, data: null, ...overrideResponse})
+
+
+export const getAssertHealthResponseMock415 = (overrideResponse: Partial<Extract<AssertHealth415, object>> = {}): AssertHealth415 => ({success: faker.helpers.arrayElement([false] as const), error: {code: faker.helpers.arrayElement(['COMMON.UNSUPPORTED_MEDIA_TYPE'] as const), message: faker.string.alpha({length: {min: 10, max: 20}}), requestId: faker.string.alpha({length: {min: 10, max: 20}})}, data: null, ...overrideResponse})
 
 
 export const getAssertHealthResponseMock422 = (overrideResponse: Partial<Extract<AssertHealth422, object>> = {}): AssertHealth422 => ({success: faker.helpers.arrayElement([false] as const), error: {code: faker.helpers.arrayElement(['HEALTH.UNSUPPORTED_CHECK'] as const), message: faker.string.alpha({length: {min: 10, max: 20}}), requestId: faker.string.alpha({length: {min: 10, max: 20}}), details: {check: faker.string.alpha({length: {min: 10, max: 20}})}}, data: null, ...overrideResponse})
@@ -118,6 +126,19 @@ export const getGetHealthMockHandler413 = (overrideResponse?: GetHealth413 | ((i
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getGetHealthResponseMock413(),
       { status: 413
+      })
+  }, options)
+}
+
+
+export const getGetHealthMockHandler415 = (overrideResponse?: GetHealth415 | ((info: Parameters<HttpResponseResolver>[0]) => Promise<GetHealth415> | GetHealth415), options?: RequestHandlerOptions) => {
+  return http.get('*/api/health', async (info: Parameters<HttpResponseResolver>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getGetHealthResponseMock415(),
+      { status: 415
       })
   }, options)
 }
@@ -208,6 +229,19 @@ export const getAssertHealthMockHandler413 = (overrideResponse?: AssertHealth413
     ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
     : getAssertHealthResponseMock413(),
       { status: 413
+      })
+  }, options)
+}
+
+
+export const getAssertHealthMockHandler415 = (overrideResponse?: AssertHealth415 | ((info: Parameters<HttpResponseResolver<{ check: string }, AssertHealthBody>>[0]) => Promise<AssertHealth415> | AssertHealth415), options?: RequestHandlerOptions) => {
+  return http.post<{ check: string }, AssertHealthBody>('*/api/health/:check', async (info: Parameters<HttpResponseResolver<{ check: string }, AssertHealthBody>>[0]) => {
+
+
+    return HttpResponse.json(overrideResponse !== undefined
+    ? (typeof overrideResponse === "function" ? await overrideResponse(info) : overrideResponse)
+    : getAssertHealthResponseMock415(),
+      { status: 415
       })
   }, options)
 }

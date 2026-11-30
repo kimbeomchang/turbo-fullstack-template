@@ -32,6 +32,15 @@ class ApiExceptionFilter implements ExceptionFilter {
       failure = error;
     } else if (isPayloadTooLarge(error)) {
       failure = new ApiFailure('COMMON.PAYLOAD_TOO_LARGE', undefined);
+    } else if (
+      isBodyParserError(
+        error,
+        HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+        'charset.unsupported',
+        'encoding.unsupported',
+      )
+    ) {
+      failure = new ApiFailure('COMMON.UNSUPPORTED_MEDIA_TYPE', undefined);
     } else if (error instanceof HttpException && error.getStatus() === 404) {
       failure = new ApiFailure('COMMON.NOT_FOUND', undefined);
     } else if (error instanceof HttpException && error.getStatus() === 400) {
@@ -55,13 +64,18 @@ function isPayloadTooLarge(error: unknown): boolean {
   if (error instanceof HttpException) {
     return error.getStatus() === HttpStatus.PAYLOAD_TOO_LARGE;
   }
-  // Nest passes the Express body-parser size error through as-is.
+  return isBodyParserError(error, HttpStatus.PAYLOAD_TOO_LARGE, 'entity.too.large');
+}
+
+// Nest passes these Express body-parser errors through as-is.
+function isBodyParserError(error: unknown, status: HttpStatus, ...types: string[]): boolean {
   return (
     error instanceof Error &&
     'status' in error &&
-    error.status === HttpStatus.PAYLOAD_TOO_LARGE &&
+    error.status === status &&
     'type' in error &&
-    error.type === 'entity.too.large'
+    typeof error.type === 'string' &&
+    types.includes(error.type)
   );
 }
 

@@ -24,6 +24,7 @@ function healthResponses(...extraCodes: ErrorCode[]) {
   const codes: ErrorCode[] = [
     'COMMON.VALIDATION',
     'COMMON.PAYLOAD_TOO_LARGE',
+    'COMMON.UNSUPPORTED_MEDIA_TYPE',
     'HEALTH.UNSUPPORTED_CHECK',
     'COMMON.INTERNAL',
     ...extraCodes,
