@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import type { INestApplication } from '@nestjs/common';
 import { Controller, Get, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -13,7 +14,7 @@ import { configure } from '../src/setup';
 class FaultController {
   @Get()
   fail() {
-    throw new Error('private diagnostic information');
+    throw Object.assign(new Error('private diagnostic information'), { status: 400 });
   }
 }
 
@@ -71,8 +72,37 @@ describe('HTTP contract', () => {
       .type('json')
       .send('{')
       .expect(400);
-    expect(malformed.body.error.code).toBe('COMMON.VALIDATION');
+    expect(failureSchema('COMMON.VALIDATION').parse(malformed.body).error.details).toEqual([
+      { path: 'body', message: 'Invalid JSON body' },
+    ]);
     expect(malformed.headers['cache-control']).toBe('no-store');
+  });
+
+  it('accepts a valid gzip-compressed JSON body', async () => {
+    await request(app.getHttpServer())
+      .post('/api/health/basic')
+      .type('json')
+      .set('Content-Encoding', 'gzip')
+      .serialize((body) => body)
+      .send(gzipSync('{"data":{"expectedStatus":"ok"}}'))
+      .expect(200, { success: true, error: null, data: { status: 'ok' } });
+  });
+
+  it.each([
+    ['invalid gzip', Buffer.from('not gzip')],
+    ['truncated gzip', gzipSync('{"data":{"expectedStatus":"ok"}}').subarray(0, -1)],
+  ] as const)('returns a validation error for %s', async (_label, body) => {
+    const result = await request(app.getHttpServer())
+      .post('/api/health/basic')
+      .type('json')
+      .set('Content-Encoding', 'gzip')
+      .serialize((body) => body)
+      .send(body)
+      .expect(400);
+    expect(result.headers['cache-control']).toBe('no-store');
+    const failure = failureSchema('COMMON.VALIDATION').parse(result.body);
+    expect(result.headers['x-request-id']).toBe(failure.error.requestId);
+    expect(failure.error.details).toEqual([{ path: 'body', message: 'Invalid compressed body' }]);
   });
 
   it('returns HTTP 413 for a JSON body over the parser limit', async () => {
