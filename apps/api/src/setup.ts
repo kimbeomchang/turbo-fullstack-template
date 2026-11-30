@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { constants as zlib } from 'node:zlib';
 import type { ArgumentsHost, ExceptionFilter, INestApplication } from '@nestjs/common';
 import { Catch, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
@@ -43,6 +44,10 @@ class ApiExceptionFilter implements ExceptionFilter {
       failure = new ApiFailure('COMMON.UNSUPPORTED_MEDIA_TYPE', undefined);
     } else if (error instanceof HttpException && error.getStatus() === 404) {
       failure = new ApiFailure('COMMON.NOT_FOUND', undefined);
+    } else if (isInvalidCompressedBody(error)) {
+      failure = new ApiFailure('COMMON.VALIDATION', [
+        { path: 'body', message: 'Invalid compressed body' },
+      ]);
     } else if (error instanceof HttpException && error.getStatus() === 400) {
       failure = new ApiFailure('COMMON.VALIDATION', [
         { path: 'body', message: 'Invalid JSON body' },
@@ -76,6 +81,23 @@ function isBodyParserError(error: unknown, status: HttpStatus, ...types: string[
     'type' in error &&
     typeof error.type === 'string' &&
     types.includes(error.type)
+  );
+}
+
+// Express wraps malformed gzip and deflate data as 400 and preserves the zlib error fields.
+function isInvalidCompressedBody(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    'status' in error &&
+    error.status === HttpStatus.BAD_REQUEST &&
+    'statusCode' in error &&
+    error.statusCode === HttpStatus.BAD_REQUEST &&
+    'expose' in error &&
+    error.expose === true &&
+    'code' in error &&
+    'errno' in error &&
+    ((error.code === 'Z_DATA_ERROR' && error.errno === zlib.Z_DATA_ERROR) ||
+      (error.code === 'Z_BUF_ERROR' && error.errno === zlib.Z_BUF_ERROR))
   );
 }
 
