@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 
 const expectedNode = readFileSync(new URL('../.node-version', import.meta.url), 'utf8').trim();
 const { packageManager } = JSON.parse(
@@ -24,10 +25,12 @@ checkVersion(
 );
 
 const pnpm = spawnSync('pnpm', ['--version'], {
+  // Outside the repository, pnpm and its shims cannot read this project's pin before reporting.
+  cwd: tmpdir(),
   encoding: 'utf8',
   shell: process.platform === 'win32',
   timeout: 5000,
-  env: { ...process.env, npm_config_manage_package_manager_versions: 'false' },
+  env: { ...process.env, COREPACK_ENABLE_NETWORK: '0' },
 });
 checkVersion(
   'pnpm',

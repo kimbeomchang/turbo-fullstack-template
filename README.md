@@ -15,7 +15,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-The doctor runs before dependencies are installed. It checks the active Node.js and pnpm versions against the repository pins and prints how to fix a mismatch or missing pnpm.
+The doctor runs before dependencies are installed. It checks the active Node.js and the pnpm on `PATH` outside the project directory, so pnpm cannot switch to the pinned version before reporting. If either version differs or pnpm is missing, the doctor prints how to fix it.
 
 Open [the web app](http://127.0.0.1:5173) and [the API reference](http://127.0.0.1:3000/api/docs).
 
