@@ -34,6 +34,12 @@ export async function checkAssertionContract() {
     const code: 'HEALTH.STATUS_MISMATCH' = result.data.error.code;
     return code;
   }
+  if (result.status === 415) {
+    const code: 'COMMON.UNSUPPORTED_MEDIA_TYPE' = result.data.error.code;
+    // @ts-expect-error An encoding rejection exposes no details.
+    result.data.error.details;
+    return code;
+  }
   if (result.status === 413) {
     const code: 'COMMON.PAYLOAD_TOO_LARGE' = result.data.error.code;
     // @ts-expect-error A size rejection exposes no details.

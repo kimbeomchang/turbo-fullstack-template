@@ -19,6 +19,11 @@ export const errorRegistry = {
     message: 'Request body is too large',
     details: z.undefined(),
   },
+  'COMMON.UNSUPPORTED_MEDIA_TYPE': {
+    status: 415,
+    message: 'Unsupported request body encoding',
+    details: z.undefined(),
+  },
   'COMMON.INTERNAL': { status: 500, message: 'Unexpected server error', details: z.undefined() },
   'HEALTH.UNSUPPORTED_CHECK': {
     status: 422,
