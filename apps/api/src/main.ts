@@ -3,10 +3,10 @@ import { resolve } from 'node:path';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-import { configure } from './setup';
+import { apiApplicationOptions, configure } from './setup';
 
 async function main() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, apiApplicationOptions);
   const config = app.get(ConfigService);
   const { apiReference } = await import('@scalar/nestjs-api-reference');
   configure(

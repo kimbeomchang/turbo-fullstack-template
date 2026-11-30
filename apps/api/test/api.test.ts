@@ -1,20 +1,26 @@
 import { resolve } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { brotliCompressSync, constants, deflateSync, gzipSync, zstdCompressSync } from 'node:zlib';
 import type { INestApplication } from '@nestjs/common';
-import { Controller, Get, Logger } from '@nestjs/common';
+import { Controller, Logger, Post } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { validateEnvironment } from '../src/config';
 import { errorRegistry, failureSchema, healthResponse } from '../src/contract';
 import { createOpenApi } from '../src/openapi';
-import { configure } from '../src/setup';
+import { apiApplicationOptions, configure } from '../src/setup';
 
 @Controller('api/test')
 class FaultController {
-  @Get()
+  @Post()
   fail() {
-    throw Object.assign(new Error('private diagnostic information'), { status: 400 });
+    throw Object.assign(new Error('private diagnostic information'), {
+      status: 400,
+      statusCode: 400,
+      expose: true,
+      code: 'Z_DATA_ERROR',
+      errno: constants.Z_DATA_ERROR,
+    });
   }
 }
 
@@ -26,7 +32,7 @@ describe('HTTP contract', () => {
       imports: [AppModule],
       controllers: [FaultController],
     }).compile();
-    app = module.createNestApplication();
+    app = module.createNestApplication(apiApplicationOptions);
     configure(app, resolve('missing-dist'), resolve('generated/openapi.json'));
     await app.init();
   });
@@ -78,24 +84,53 @@ describe('HTTP contract', () => {
     expect(malformed.headers['cache-control']).toBe('no-store');
   });
 
-  it('accepts a valid gzip-compressed JSON body', async () => {
+  it('retains URL-encoded body parsing', async () => {
     await request(app.getHttpServer())
       .post('/api/health/basic')
-      .type('json')
-      .set('Content-Encoding', 'gzip')
-      .serialize((body) => body)
-      .send(gzipSync('{"data":{"expectedStatus":"ok"}}'))
+      .type('form')
+      .send('data%5BexpectedStatus%5D=ok')
       .expect(200, { success: true, error: null, data: { status: 'ok' } });
   });
 
-  it.each([
-    ['invalid gzip', Buffer.from('not gzip')],
-    ['truncated gzip', gzipSync('{"data":{"expectedStatus":"ok"}}').subarray(0, -1)],
-  ] as const)('returns a validation error for %s', async (_label, body) => {
+  it('distinguishes malformed JSON from a gzip decoding error', async () => {
     const result = await request(app.getHttpServer())
       .post('/api/health/basic')
       .type('json')
       .set('Content-Encoding', 'gzip')
+      .serialize((body) => body)
+      .send(gzipSync('{'))
+      .expect(400);
+    expect(failureSchema('COMMON.VALIDATION').parse(result.body).error.details).toEqual([
+      { path: 'body', message: 'Invalid JSON body' },
+    ]);
+  });
+
+  it.each([
+    ['gzip', gzipSync],
+    ['deflate', deflateSync],
+    ['br', brotliCompressSync],
+    ['zstd', zstdCompressSync],
+  ] as const)('accepts a valid %s-compressed JSON body', async (encoding, compress) => {
+    await request(app.getHttpServer())
+      .post('/api/health/basic')
+      .type('json')
+      .set('Content-Encoding', encoding)
+      .serialize((body) => body)
+      .send(compress('{"data":{"expectedStatus":"ok"}}'))
+      .expect(200, { success: true, error: null, data: { status: 'ok' } });
+  });
+
+  it.each([
+    ['gzip', Buffer.from('not compressed')],
+    ['deflate', Buffer.from('not compressed')],
+    ['br', Buffer.from('not compressed')],
+    ['zstd', Buffer.from('not compressed')],
+    ['gzip', gzipSync('{"data":{"expectedStatus":"ok"}}').subarray(0, -1)],
+  ] as const)('returns a validation error for malformed %s', async (encoding, body) => {
+    const result = await request(app.getHttpServer())
+      .post('/api/health/basic')
+      .type('json')
+      .set('Content-Encoding', encoding)
       .serialize((body) => body)
       .send(body)
       .expect(400);
@@ -178,12 +213,16 @@ describe('HTTP contract', () => {
     }
   });
 
-  it('hides unexpected exception messages in the HTTP 500 response', async () => {
+  it('returns a private and correlated 500 for an application error shaped like a parser error', async () => {
     const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
     try {
       const result = await request(app.getHttpServer())
-        .get('/api/test')
+        .post('/api/test')
+        .type('json')
+        .set('Content-Encoding', 'gzip')
         .set('X-Request-Id', 'client-supplied')
+        .serialize((body) => body)
+        .send(gzipSync('{}'))
         .expect(500);
       const requestId = result.headers['x-request-id'];
       expect(result.headers['cache-control']).toBe('no-store');
