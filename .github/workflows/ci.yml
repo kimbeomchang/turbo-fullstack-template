@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Quality checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm api:check
+      - run: pnpm check
+      - run: pnpm build
+
+  e2e:
+    name: Chromium end-to-end
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-traces
+          path: test-results
+
+  storybook:
+    name: Storybook build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm storybook:build
+
+  container:
+    name: Container smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: docker build -t template-smoke .
+      - run: |
+          docker run -d --name template-smoke -p 127.0.0.1:3000:3000 template-smoke
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/api/health | jq -e '.success and .data.status == "ok"'
+          curl -fsS http://127.0.0.1:3000/ | grep -F '<div id="root"'
+          curl -fsS http://127.0.0.1:3000/health | grep -F '<div id="root"'
+          curl -fsS http://127.0.0.1:3000/api/docs | grep -F '/api/openapi.json'
+          curl -fsS http://127.0.0.1:3000/api/openapi.json | jq -e '.paths["/api/health"].get.operationId == "getHealth"'
+          test "$(curl -sS -o missing.json -w '%{http_code}' -H 'Accept: text/html' http://127.0.0.1:3000/api/missing)" = 404
+          jq -e '.error.code == "COMMON.NOT_FOUND"' missing.json
+          test "$(docker exec template-smoke id -u)" != 0
+      - run: docker logs template-smoke
+        if: failure()

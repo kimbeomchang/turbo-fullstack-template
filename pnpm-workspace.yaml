@@ -1,0 +1,16 @@
+packages:
+  - apps/*
+
+catalog:
+  "typescript": "~5.9.3"
+  "zod": "^4.0.0"
+  "@types/node": "^24.0.0"
+  "tsx": "^4.0.0"
+
+allowBuilds:
+  esbuild: true
+  lefthook: true
+  msw: false
+  "@nestjs/core": false
+  "@parcel/watcher": true
+  "@scarf/scarf": false

@@ -1,0 +1,34 @@
+{
+  "name": "turbo-fullstack-template",
+  "private": true,
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": "24.22.3"
+  },
+  "scripts": {
+    "prepare": "lefthook install",
+    "dev": "turbo run dev --parallel",
+    "dev:web": "pnpm --filter web dev",
+    "dev:api": "pnpm --filter api dev",
+    "dev:web:mock": "pnpm --filter web dev:mock",
+    "build": "turbo run build",
+    "lint": "biome check",
+    "format": "biome format --write",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:e2e": "playwright test",
+    "check": "pnpm lint && pnpm typecheck && pnpm test",
+    "api:generate": "pnpm --filter api generate && pnpm --filter web generate",
+    "storybook": "pnpm --filter web storybook",
+    "storybook:build": "pnpm --filter web storybook:build",
+    "api:check": "node scripts/check-generated.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@playwright/test": "^1.65.1",
+    "lefthook": "^2.2.4",
+    "turbo": "^2.11.13"
+  }
+}

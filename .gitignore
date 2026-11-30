@@ -1,0 +1,10 @@
+node_modules/
+.turbo/
+dist/
+storybook-static/
+playwright-report/
+test-results/
+coverage/
+.env
+.env.*
+!.env.example
