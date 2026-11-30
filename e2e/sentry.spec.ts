@@ -359,11 +359,19 @@ test('reports concurrent genuine Nest 500s once and correlates each response, er
     async (origin, output) => {
       const expected = await request.get(`${origin}/api/health?check=extended`);
       expect(expected.status()).toBe(422);
+      const missing = await request.get(`${origin}/api/missing/${privateValue}`, {
+        headers: { 'user-agent': privateValue },
+      });
+      expect(missing.status()).toBe(404);
       const responses = await Promise.all(
         ['registered', 'unexpected'].map((fault) =>
-          request.post(`${origin}/api/telemetry-fixture?query=${privateValue}`, {
+          request.post(`${origin}/api/telemetry-fixture/${privateValue}?query=${privateValue}`, {
             data: { fault, privateValue },
-            headers: { cookie: `fixture=${privateValue}`, 'x-request-id': privateValue },
+            headers: {
+              cookie: `fixture=${privateValue}`,
+              'x-request-id': privateValue,
+              'user-agent': privateValue,
+            },
           }),
         ),
       );
@@ -412,7 +420,18 @@ test('reports concurrent genuine Nest 500s once and correlates each response, er
           .poll(() => spans('2').find((span) => span.attributes.request_id?.value === id)?.trace_id)
           .toBe(event?.contexts?.trace?.trace_id);
       }
-      expect(envelopes.map((entry) => entry.raw).join('')).not.toContain(privateValue);
+      await expect
+        .poll(() =>
+          spans('2').some((span) => span.attributes['http.response.status_code']?.value === 404),
+        )
+        .toBe(true);
+      expect({
+        logs: output().includes(privateValue),
+        envelopes: envelopes
+          .map((entry) => entry.raw)
+          .join('')
+          .includes(privateValue),
+      }).toEqual({ logs: false, envelopes: false });
     },
   );
 });

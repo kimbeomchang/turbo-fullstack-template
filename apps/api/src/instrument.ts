@@ -4,6 +4,24 @@ import { validateEnvironment } from './config';
 
 type Sentry = typeof import('@sentry/nestjs');
 
+const privateSpanAttributes = new Set([
+  'client.address',
+  'server.address',
+  'network.local.address',
+  'network.peer.address',
+  'http.response.status_text',
+  'http.target',
+  'http.url',
+  'sentry.segment.name',
+]);
+const privateSpanPrefixes = [
+  'url.',
+  'http.request.header.',
+  'http.response.header.',
+  'user.',
+  'user_agent.',
+];
+
 function instrument(): Sentry | undefined {
   // Match ConfigModule's working directory and give runtime variables precedence.
   const local = existsSync('.env') ? parseEnv(readFileSync('.env', 'utf8')) : {};
@@ -30,10 +48,35 @@ function instrument(): Sentry | undefined {
       frameContextLines: 0,
     },
     beforeBreadcrumb: () => null,
+    beforeSendSpan(span) {
+      const { attributes } = span;
+      // Raw URL attributes can include identifiers even with query collection off.
+      for (const key of Object.keys(attributes)) {
+        if (
+          privateSpanAttributes.has(key) ||
+          privateSpanPrefixes.some((prefix) => key.startsWith(prefix))
+        ) {
+          delete attributes[key];
+        }
+      }
+      if (attributes['sentry.op'] === 'http.server') {
+        const route = attributes['http.route'];
+        const method = attributes['http.request.method'];
+        const methodName = typeof method === 'string' ? method : 'HTTP';
+        const routeName = typeof route === 'string' ? route : '(unmatched)';
+        span.name = `${methodName} ${routeName}`;
+        attributes['sentry.segment.name'] = span.name;
+      }
+      return span;
+    },
     beforeSend(event) {
       delete event.request;
       delete event.user;
       delete event.extra;
+      delete event.breadcrumbs;
+      delete event.message;
+      delete event.transaction;
+      delete event.contexts?.trace?.data;
       for (const exception of event.exception?.values ?? []) {
         exception.value = 'Unexpected API exception';
       }

@@ -9,7 +9,7 @@ import { apiApplicationOptions, configure } from '../src/setup';
 
 @Controller('api/telemetry-fixture')
 class FaultController {
-  @Post()
+  @Post(':key')
   async fail(@Body() body: { fault: string; privateValue: string }) {
     await new Promise((resolve) => setTimeout(resolve, 20));
     if (body.fault === 'registered') throw new ApiFailure('COMMON.INTERNAL', undefined);

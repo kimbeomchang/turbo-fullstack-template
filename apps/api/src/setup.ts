@@ -25,7 +25,7 @@ class ApiExceptionFilter implements ExceptionFilter {
       const status = error instanceof HttpException ? error.getStatus() : 500;
       if (status >= 500) {
         const requestId = randomUUID();
-        this.logger.error(`Request ${requestId} failed`, error);
+        this.logger.error(`Request ${requestId} failed (HTTP ${status})`);
         reportRequestFailure(error, requestId, status);
       }
       response
@@ -55,7 +55,7 @@ class ApiExceptionFilter implements ExceptionFilter {
     }
     const { status, body } = failureResponse(failure, requestId);
     if (status >= 500) {
-      this.logger.error(`Request ${requestId} failed`, error);
+      this.logger.error(`Request ${requestId} failed (HTTP ${status})`);
       if (!(error instanceof HttpException) || error.getStatus() >= 500) {
         reportRequestFailure(error, requestId, status);
       }
