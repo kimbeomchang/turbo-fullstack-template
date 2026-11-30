@@ -67,7 +67,7 @@
             }
           },
           "400": {
-            "description": "Request validation failed",
+            "description": "Invalid request",
             "content": {
               "application/json": {
                 "schema": {
@@ -333,7 +333,7 @@
             }
           },
           "400": {
-            "description": "Request validation failed",
+            "description": "Invalid request",
             "content": {
               "application/json": {
                 "schema": {
@@ -407,7 +407,7 @@
             }
           },
           "409": {
-            "description": "Health status differs from expected",
+            "description": "Health status did not match the assertion",
             "content": {
               "application/json": {
                 "schema": {

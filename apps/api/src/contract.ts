@@ -11,7 +11,7 @@ export const healthAssertion = z.strictObject({
 });
 
 const issue = z.object({ path: z.string(), message: z.string() });
-const codes = {
+export const errorRegistry = {
   'COMMON.VALIDATION': { status: 400, message: 'Invalid request', details: z.array(issue) },
   'COMMON.NOT_FOUND': { status: 404, message: 'API route not found', details: z.undefined() },
   'COMMON.INTERNAL': { status: 500, message: 'Unexpected server error', details: z.undefined() },
@@ -25,11 +25,11 @@ const codes = {
     message: 'Health status did not match the assertion',
     details: z.object({ expectedStatus, actualStatus: health.shape.status }),
   },
-} as const;
+} satisfies Record<string, { status: number; message: string; details: z.ZodType }>;
 
-export type ErrorCode = keyof typeof codes;
+export type ErrorCode = keyof typeof errorRegistry;
 export function failureSchema<C extends ErrorCode>(code: C) {
-  const details = codes[code].details;
+  const details = errorRegistry[code].details;
   return z.object({
     success: z.literal(false),
     error: z.object({
@@ -41,19 +41,19 @@ export function failureSchema<C extends ErrorCode>(code: C) {
     data: z.null(),
   });
 }
-type Details<C extends ErrorCode> = z.input<(typeof codes)[C]['details']>;
+type Details<C extends ErrorCode> = z.input<(typeof errorRegistry)[C]['details']>;
 
 export class ApiFailure<C extends ErrorCode> extends Error {
   constructor(
     readonly code: C,
-    readonly details: Details<C>,
+    readonly details: NoInfer<Details<C>>,
   ) {
-    super(codes[code].message);
+    super(errorRegistry[code].message);
   }
 }
 
 export function failureResponse(error: ApiFailure<ErrorCode>, requestId: string) {
-  const { status, message } = codes[error.code];
+  const { status, message } = errorRegistry[error.code];
   return {
     status,
     body: {

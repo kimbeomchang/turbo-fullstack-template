@@ -46,7 +46,9 @@ Treat all `VITE_*` values as public build inputs. Keep credentials on the API si
 
 JSON API failures carry `success: false`, `data: null`, and an error with a stable code, message and request ID. Documented codes may include typed details. Missing API routes return JSON 404. The SPA and API documentation use their own content types.
 
-Edit the API routes and Zod schemas, then run `pnpm api:generate` and commit the generated OpenAPI JSON, client, schemas and MSW handlers. The generator builds its Nest application in process without binding a port. Scalar serves the same checked-in spec at `/api/openapi.json`. Web health queries use the generated query key and shared Fetch runtime. The health adapter adds error-body validation, timeout and cancellation handling and user-facing query errors.
+Edit the API routes, Zod schemas and error registry, then run `pnpm api:generate` and commit the generated OpenAPI JSON, client, schemas and MSW handlers. The generator builds its Nest application in process without binding a port. Scalar serves the same checked-in spec at `/api/openapi.json`. The documented error statuses come from the registry that sets runtime HTTP statuses.
+
+In the web app, use `useQuery(healthOptions())` and `useMutation(healthAssertionOptions({ onError }))` from the health adapter. The adapter uses Orval's generated Fetch runtime and query keys, validates errors against their exact status schemas, and distinguishes transport errors from HTTP failures. Mutation callbacks receive successful HTTP 200 results in `onSuccess` and validated HTTP failures or transport errors in `onError`. Use the `HealthTransportError` class to narrow transport failures and the HTTP error's `response.status` or `response.data.error.code` to narrow documented error details.
 
 | Command                     | What it checks or produces                     |
 | --------------------------- | ---------------------------------------------- |

@@ -1,4 +1,5 @@
 import { assertHealth, getHealth } from '../src/generated/health';
+import { HealthTransportError, healthAssertionOptions } from '../src/health';
 
 export async function checkContract() {
   // @ts-expect-error The request only accepts the documented query values.
@@ -33,4 +34,27 @@ export async function checkAssertionContract() {
     const code: 'HEALTH.STATUS_MISMATCH' = result.data.error.code;
     return code;
   }
+}
+
+export function checkAssertionCallbacks() {
+  return healthAssertionOptions({
+    onSuccess(result) {
+      const status: 200 = result.status;
+      return status;
+    },
+    onError(error) {
+      if (error instanceof HealthTransportError) return error.kind;
+      if (error.response.status === 409) {
+        const code: 'HEALTH.STATUS_MISMATCH' = error.response.data.error.code;
+        const expected: 'ok' | 'unavailable' = error.response.data.error.details.expectedStatus;
+        return { code, expected };
+      }
+      const failure = error.response.data.error;
+      if (failure.code === 'HEALTH.UNSUPPORTED_CHECK') {
+        const check: string = failure.details.check;
+        // @ts-expect-error An unsupported check does not carry a status assertion.
+        return { check, expected: failure.details.expectedStatus };
+      }
+    },
+  });
 }

@@ -1,14 +1,20 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationObserver, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, HttpResponse, http } from 'msw';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { publicEnvironment } from '../src/env';
+import { getGetHealthQueryOptions } from '../src/generated/health';
 import {
   getGetHealthMockHandler400,
   getGetHealthMockHandler422,
 } from '../src/generated/health.msw';
-import { fetchHealth } from '../src/health';
+import {
+  fetchHealth,
+  fetchHealthAssertion,
+  healthAssertionOptions,
+  healthOptions,
+} from '../src/health';
 import { HealthPanel } from '../src/health-panel';
 import { healthFailure, healthSuccess } from '../src/mocks/handlers';
 import { server } from './setup';
@@ -62,6 +68,82 @@ it('validates the JSON contracts for actual HTTP statuses', async () => {
   });
   server.use(healthFailure());
   await expect(fetchHealth()).resolves.toMatchObject({ status: 500, data: { success: false } });
+});
+
+it('preserves the generated response shape under the generated query key', async () => {
+  const client = new QueryClient();
+  await client.fetchQuery(healthOptions());
+  expect(client.getQueryData(getGetHealthQueryOptions().queryKey)).toMatchObject({
+    status: 200,
+    data: { success: true, error: null, data: { status: 'ok' } },
+  });
+  client.clear();
+});
+
+it.each([
+  {},
+  {
+    success: false,
+    data: null,
+    error: {
+      code: 'HEALTH.UNSUPPORTED_CHECK',
+      message: 'Wrong code',
+      requestId: 'mock-conflict',
+      details: { check: 'extended' },
+    },
+  },
+])('rejects malformed or status-mismatched HTTP 409 bodies', async (payload) => {
+  server.use(http.post('*/api/health/basic', () => HttpResponse.json(payload, { status: 409 })));
+  await expect(
+    fetchHealthAssertion({ check: 'basic', data: { data: { expectedStatus: 'unavailable' } } }),
+  ).rejects.toMatchObject({ kind: 'malformed' });
+});
+
+it.each([
+  [409, 'basic', 'HEALTH.STATUS_MISMATCH', { expectedStatus: 'unavailable', actualStatus: 'ok' }],
+  [422, 'extended', 'HEALTH.UNSUPPORTED_CHECK', { check: 'extended' }],
+] as const)(
+  'delivers a validated HTTP %i failure to the mutation error callback',
+  async (status, check, code, details) => {
+    const client = new QueryClient();
+    const onError = vi.fn();
+    const onSuccess = vi.fn();
+    server.use(
+      http.post(`*/api/health/${check}`, async ({ request }) => {
+        expect(await request.json()).toEqual({ data: { expectedStatus: 'unavailable' } });
+        return HttpResponse.json(
+          {
+            success: false,
+            data: null,
+            error: { code, details, message: 'Health assertion failed', requestId: 'mock' },
+          },
+          { status },
+        );
+      }),
+    );
+    const mutation = new MutationObserver(client, healthAssertionOptions({ onError, onSuccess }));
+    const expected = { response: { status, data: { error: { code, details } } } };
+    await expect(
+      mutation.mutate({ check, data: { data: { expectedStatus: 'unavailable' } } }),
+    ).rejects.toMatchObject(expected);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0]?.[0]).toMatchObject(expected);
+    expect(onSuccess).not.toHaveBeenCalled();
+    client.clear();
+  },
+);
+
+it('rejects an unexpected media type even when the body contains valid JSON', async () => {
+  server.use(
+    http.get(
+      '*/api/health',
+      () =>
+        new HttpResponse(JSON.stringify({ success: true, error: null, data: { status: 'ok' } }), {
+          headers: { 'Content-Type': 'application/json-invalid' },
+        }),
+    ),
+  );
+  await expect(fetchHealth()).rejects.toMatchObject({ kind: 'malformed' });
 });
 
 it.each([

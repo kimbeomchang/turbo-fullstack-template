@@ -5,7 +5,8 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { validateEnvironment } from '../src/config';
-import { failureSchema, healthResponse } from '../src/contract';
+import { errorRegistry, failureSchema, healthResponse } from '../src/contract';
+import { createOpenApi } from '../src/openapi';
 import { configure } from '../src/setup';
 
 @Controller('api/test')
@@ -81,6 +82,23 @@ describe('HTTP contract', () => {
       code: 'HEALTH.STATUS_MISMATCH',
       details: { expectedStatus: 'unavailable', actualStatus: 'ok' },
     });
+  });
+
+  it('uses the registered error status in both HTTP responses and generated OpenAPI', async () => {
+    const policy = jest.replaceProperty(errorRegistry['HEALTH.STATUS_MISMATCH'], 'status', 412);
+    try {
+      const result = await request(app.getHttpServer())
+        .post('/api/health/basic')
+        .send({ data: { expectedStatus: 'unavailable' } })
+        .expect(412);
+      expect(result.body.error.code).toBe('HEALTH.STATUS_MISMATCH');
+      const document = createOpenApi(app);
+      const responses = document.paths['/api/health/{check}'].post.responses;
+      expect(responses).not.toHaveProperty('409');
+      expect(responses).toHaveProperty('412');
+    } finally {
+      policy.restore();
+    }
   });
 
   it('hides unexpected exception messages in the HTTP 500 response', async () => {
