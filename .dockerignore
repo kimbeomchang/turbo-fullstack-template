@@ -6,6 +6,8 @@
 !turbo.json
 !biome.jsonc
 !.node-version
+!scripts/
+!scripts/container-healthcheck.mjs
 !apps/
 !apps/*/
 !apps/*/package.json

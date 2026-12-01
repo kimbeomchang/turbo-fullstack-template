@@ -69,10 +69,28 @@ jobs:
       - run: docker build -t template-smoke .
       - name: Verify container endpoints and user
         shell: bash
+        timeout-minutes: 3
         run: |
+          wait_for_health() {
+            local name=$1 expected=$2 state
+            for ((attempt=0; attempt<60; attempt++)); do
+              state=$(docker inspect -f '{{.State.Status}} {{.State.Health.Status}}' "$name")
+              if [[ "$state" == "running $expected" ]]; then
+                return
+              fi
+              if [[ "$state" != running\ * ]]; then
+                break
+              fi
+              sleep 1
+            done
+            echo "::error::$name expected running $expected, got $state"
+            return 1
+          }
+
           docker run -d --name template-smoke -p 127.0.0.1:3000:3000 template-smoke
-          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 --max-time 3 --output health.json http://127.0.0.1:3000/api/health
-          jq -e '.success and .data.status == "ok"' health.json
+          wait_for_health template-smoke healthy
+          curl -fsS --max-time 3 --output health.json http://127.0.0.1:3000/api/health
+          jq -e '.success == true and has("error") and .error == null and .data.status == "ok"' health.json
           curl -fsS http://127.0.0.1:3000/ | grep -F '<div id="root"'
           curl -fsS http://127.0.0.1:3000/health | grep -F '<div id="root"'
           curl -fsS http://127.0.0.1:3000/api/docs | grep -F '/api/openapi.json'
@@ -81,5 +99,45 @@ jobs:
           jq -e '.error.code == "COMMON.NOT_FOUND"' missing.json
           user_id=$(docker exec template-smoke id -u)
           test "$user_id" -gt 0
-      - run: docker logs template-smoke
+
+          docker run -d --name template-smoke-custom -e PORT=3100 -p 127.0.0.1:3100:3100 template-smoke
+          wait_for_health template-smoke-custom healthy
+          curl -fsS --max-time 3 http://127.0.0.1:3100/api/health | jq -e '.success == true and has("error") and .error == null and .data.status == "ok"'
+
+          run_health_fixture() {
+            docker run -d --name "$1" -e "HEALTH_BODY=$2" template-smoke node -e '
+              const server = require("node:http").createServer((request, response) => {
+                response.writeHead(200, { "Content-Type": "application/json" });
+                response.end(process.env.HEALTH_BODY);
+              }).listen(3000, "127.0.0.1");
+              process.on("SIGUSR2", () => {
+                server.close();
+                // Keep the container running after its HTTP listener closes.
+                setInterval(() => {}, 60_000);
+              });
+            '
+          }
+
+          run_health_fixture template-smoke-invalid '{"success":false,"error":null,"data":{"status":"ok"}}'
+          run_health_fixture template-smoke-missing-error '{"success":true,"data":{"status":"ok"}}'
+          run_health_fixture template-smoke-lost-listener '{"success":true,"error":null,"data":{"status":"ok"}}'
+          wait_for_health template-smoke-lost-listener healthy
+          docker kill --signal=SIGUSR2 template-smoke-lost-listener
+
+          for name in template-smoke-invalid template-smoke-missing-error; do
+            wait_for_health "$name" unhealthy
+            docker inspect -f '{{json .State.Health.Log}}' "$name" |
+              jq -e '.[-1] | .ExitCode == 1 and (.Output | contains("Expected health response"))'
+          done
+
+          wait_for_health template-smoke-lost-listener unhealthy
+          docker inspect -f '{{json .State.Health.Log}}' template-smoke-lost-listener |
+            jq -e '.[-1] | .ExitCode == 1 and (.Output | contains("ECONNREFUSED"))'
+      - name: Print container health and logs
         if: failure()
+        run: |
+          for name in template-smoke template-smoke-custom template-smoke-invalid template-smoke-missing-error template-smoke-lost-listener; do
+            if docker inspect -f '{{json .State}}' "$name"; then
+              docker logs "$name"
+            fi
+          done
