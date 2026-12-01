@@ -95,7 +95,7 @@ docker run --rm -p 127.0.0.1:3000:3000 fullstack-template
 
 Open [the built app](http://127.0.0.1:3000/health) and [Scalar](http://127.0.0.1:3000/api/docs). The image runs as the Node user. An optional public label can be set with `--build-arg VITE_APP_NAME="My App"`.
 
-Docker checks `GET /api/health` over loopback on the runtime `PORT` and reports the container as healthy when the endpoint returns HTTP 200 with `data.status` set to `ok`. See the health status with `docker ps`. To change the container port, use matching runtime and publish settings, for example `-e PORT=3100 -p 127.0.0.1:3100:3100`.
+Docker checks `GET /api/health` on the runtime `HOST` and `PORT`. For wildcard binds, it uses the matching loopback address (`0.0.0.0` → `127.0.0.1`, `::` → `::1`). A healthy response is HTTP 200 with `success: true`, `error: null`, and `data.status: "ok"`. See the health status with `docker ps`. To change the container port, use matching runtime and publish settings, for example `-e PORT=3100 -p 127.0.0.1:3100:3100`.
 
 ## Repository settings after creation
 

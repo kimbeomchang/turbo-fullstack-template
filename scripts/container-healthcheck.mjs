@@ -1,7 +1,9 @@
 import { get } from 'node:http';
 
 const port = Number(process.env.PORT ?? 3000);
-const hostname = ['::', '::1'].includes(process.env.HOST?.trim()) ? '::1' : '127.0.0.1';
+let hostname = process.env.HOST?.trim() ?? '127.0.0.1';
+if (hostname === '0.0.0.0') hostname = '127.0.0.1';
+if (hostname === '::') hostname = '::1';
 const signal = AbortSignal.timeout(2000);
 
 try {
@@ -21,8 +23,8 @@ try {
   let json = '';
   for await (const chunk of response) json += chunk;
   const body = JSON.parse(json);
-  if (body?.data?.status !== 'ok') {
-    throw new Error('Expected data.status to be "ok"');
+  if (body?.success !== true || body.error !== null || body.data?.status !== 'ok') {
+    throw new Error('Expected health response with success true, error null, and data.status "ok"');
   }
 } catch (error) {
   console.error('Health check failed:', signal.aborted ? signal.reason.message : error);

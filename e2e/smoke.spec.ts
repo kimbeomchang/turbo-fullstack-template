@@ -39,16 +39,25 @@ test('recovers from a health request network failure through keyboard Retry', as
   await expect(alert).toHaveText('The API could not be reached.');
 
   const retry = page.getByRole('button', { name: 'Retry' });
-  await expect(retry).toBeVisible();
+  for (const name of ['Home', 'Health', 'API docs']) {
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name, exact: true })).toBeFocused();
+  }
+  await page.keyboard.press('Tab');
+  await expect(retry).toBeFocused();
   const responsePromise = page.waitForResponse(
     (response) =>
       response.request().method() === 'GET' && new URL(response.url()).pathname === '/api/health',
   );
-  await retry.press('Enter');
+  await page.keyboard.press('Enter');
   const response = await responsePromise;
   expect(response.status()).toBe(200);
   expect(response.fromServiceWorker()).toBe(false);
-  expect(await response.json()).toMatchObject({ success: true, data: { status: 'ok' } });
+  expect(await response.json()).toMatchObject({
+    success: true,
+    error: null,
+    data: { status: 'ok' },
+  });
   await expect(page.getByRole('status')).toHaveText('API is healthy');
   await expect(alert).toHaveCount(0);
 });
