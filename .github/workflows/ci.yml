@@ -104,19 +104,39 @@ jobs:
           wait_for_health template-smoke-custom healthy
           curl -fsS --max-time 3 http://127.0.0.1:3100/api/health | jq -e '.success == true and has("error") and .error == null and .data.status == "ok"'
 
-          docker run -d --name template-smoke-invalid template-smoke node -e '
-            require("node:http").createServer((request, response) => {
-              response.writeHead(200, { "Content-Type": "application/json" });
-              response.end(JSON.stringify({ success: false, error: null, data: { status: "ok" } }));
-            }).listen(3000, "127.0.0.1");
-          '
-          wait_for_health template-smoke-invalid unhealthy
-          docker inspect -f '{{json .State.Health.Log}}' template-smoke-invalid |
-            jq -e '.[-1] | .ExitCode == 1 and (.Output | contains("Expected health response"))'
+          run_health_fixture() {
+            docker run -d --name "$1" -e "HEALTH_BODY=$2" template-smoke node -e '
+              const server = require("node:http").createServer((request, response) => {
+                response.writeHead(200, { "Content-Type": "application/json" });
+                response.end(process.env.HEALTH_BODY);
+              }).listen(3000, "127.0.0.1");
+              process.on("SIGUSR2", () => {
+                server.close();
+                // Keep the container running after its HTTP listener closes.
+                setInterval(() => {}, 60_000);
+              });
+            '
+          }
+
+          run_health_fixture template-smoke-invalid '{"success":false,"error":null,"data":{"status":"ok"}}'
+          run_health_fixture template-smoke-missing-error '{"success":true,"data":{"status":"ok"}}'
+          run_health_fixture template-smoke-lost-listener '{"success":true,"error":null,"data":{"status":"ok"}}'
+          wait_for_health template-smoke-lost-listener healthy
+          docker kill --signal=SIGUSR2 template-smoke-lost-listener
+
+          for name in template-smoke-invalid template-smoke-missing-error; do
+            wait_for_health "$name" unhealthy
+            docker inspect -f '{{json .State.Health.Log}}' "$name" |
+              jq -e '.[-1] | .ExitCode == 1 and (.Output | contains("Expected health response"))'
+          done
+
+          wait_for_health template-smoke-lost-listener unhealthy
+          docker inspect -f '{{json .State.Health.Log}}' template-smoke-lost-listener |
+            jq -e '.[-1] | .ExitCode == 1 and (.Output | contains("ECONNREFUSED"))'
       - name: Print container health and logs
         if: failure()
         run: |
-          for name in template-smoke template-smoke-custom template-smoke-invalid; do
+          for name in template-smoke template-smoke-custom template-smoke-invalid template-smoke-missing-error template-smoke-lost-listener; do
             if docker inspect -f '{{json .State}}' "$name"; then
               docker logs "$name"
             fi

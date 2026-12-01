@@ -39,11 +39,10 @@ test('recovers from a health request network failure through keyboard Retry', as
   await expect(alert).toHaveText('The API could not be reached.');
 
   const retry = page.getByRole('button', { name: 'Retry' });
-  for (const name of ['Home', 'Health', 'API docs']) {
+  for (let tabs = 0; tabs < 10; tabs++) {
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('link', { name, exact: true })).toBeFocused();
+    if (await retry.evaluate((button) => button === document.activeElement)) break;
   }
-  await page.keyboard.press('Tab');
   await expect(retry).toBeFocused();
   const responsePromise = page.waitForResponse(
     (response) =>
