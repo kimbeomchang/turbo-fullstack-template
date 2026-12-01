@@ -32,6 +32,8 @@ COPY --from=build /workspace/apps/api/package.json ./
 COPY --from=build /workspace/apps/api/dist ./dist
 COPY --from=build /workspace/apps/api/generated ./generated
 COPY --from=build /workspace/apps/web/dist /app/apps/web/dist
+COPY scripts/container-healthcheck.mjs ./healthcheck.mjs
 USER node
 EXPOSE 3000
+HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=3 CMD ["node", "healthcheck.mjs"]
 CMD ["node", "dist/main.js"]
